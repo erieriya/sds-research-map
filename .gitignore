@@ -1,0 +1,14 @@
+# 公開するのはコード・図・手で作った表だけ。取得した生データ、要旨を含む中間データ、下書きは入れない
+.venv/
+.openalex_key
+__pycache__/
+data/raw/
+data/clean/*
+!data/clean/tenure.csv
+drafts/
+notes/*
+!notes/cluster_names_*.json
+figs/*
+!figs/en_tenure_fig1_map.png
+!figs/en_tenure_fig2_faculty.png
+!figs/en_tenure_fig4_by_faculty.png
