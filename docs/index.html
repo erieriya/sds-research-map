@@ -35,7 +35,14 @@ button.reset:hover{color:var(--ink);border-color:var(--muted)}
 .status{color:var(--ink2);font-size:.9rem;min-height:1.6em;margin:0 0 .25rem}
 .chart{position:relative;width:100%;border:1px solid var(--hair);border-radius:12px;background:var(--surface);overflow:hidden}
 svg{display:block;width:100%;height:auto;touch-action:manipulation}
-.pt{stroke:var(--ring);stroke-width:1;transition:opacity .15s}
+.pt{stroke:var(--ring);stroke-width:1;transition:opacity .15s;vector-effect:non-scaling-stroke}
+svg.zoomed{cursor:grab} svg.dragging{cursor:grabbing}
+.zoom{position:absolute;right:10px;top:10px;z-index:4;display:flex;flex-direction:column;gap:4px}
+.zoom button{font:inherit;width:36px;height:34px;padding:0;border:1px solid var(--hair);border-radius:8px;background:var(--surface);color:var(--ink);
+  font-size:18px;line-height:1;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.zoom button.fit{font-size:.72rem}
+.zoom button:hover:not(:disabled){border-color:var(--muted)}
+.zoom button:disabled{opacity:.35;cursor:default}
 .pt.dim{opacity:.13}
 .pt.hl{stroke:var(--ink);stroke-width:2}
 .clab{font-size:15px;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;pointer-events:none;font-weight:600}
@@ -80,7 +87,13 @@ footer{margin-top:2rem;color:var(--ink2);font-size:.82rem;border-top:1px solid v
   <div class="chart" id="chart">
     <svg id="svg" viewBox="0 0 1000 720" role="img" aria-label="論文の散布図。点は論文、色は内容の塊"></svg>
     <div class="tip" id="tip" hidden></div>
+    <div class="zoom" role="group" aria-label="拡大・縮小">
+      <button id="zoomIn" type="button" aria-label="拡大" title="拡大">＋</button>
+      <button id="zoomOut" type="button" aria-label="縮小" title="縮小">−</button>
+      <button id="zoomFit" class="fit" type="button" aria-label="全体を表示" title="全体を表示">全体</button>
+    </div>
   </div>
+  <p class="hint">拡大・縮小は右上のボタンのほか、Ctrl（Mac は ⌘）を押しながらホイール、トラックパッドやスマホでは2本指のピンチでもできます。拡大中はドラッグで図を動かせます。</p>
   <p class="hint">点と点の距離は目安です。縦軸と横軸に意味はなく、近いか遠いかだけを見てください。点の数は分野の慣習で大きく変わるので、先生や分野を比べるものではありません。</p>
 
   <h2 id="listTitle">論文の一覧</h2>
@@ -96,6 +109,7 @@ footer{margin-top:2rem;color:var(--ink2);font-size:.82rem;border-top:1px solid v
     <li>位置は、英訳した「題名＋要旨」（要旨がなければ題名だけ）を BAAI/bge-m3 で埋め込み、UMAP で2次元にしたものです。色の塊は、k-means を300回くり返して結果をまとめる方法（合意クラスタリング）で9個に分けました。</li>
     <li>要旨は出版社の著作権があるため載せていません。</li>
     <li>論文が図に出ていない先生もいます。研究をしていないという意味ではありません。各先生の研究は、一橋大学研究者情報や大学の公式ページで確かめてください。</li>
+    <li>論文の漏れや誤り、先生の扱いなどでお気づきの点があれば、<a href="https://github.com/erieriya/sds-research-map/issues">GitHub の Issue</a> でご指摘いただけると嬉しいです。</li>
   </ul>
   <footer>
     <p>Built with PLaMo ── 日本語の題名・要旨の英訳は PLaMo 3 Translate（PLaMo Community License）の出力で、図の位置の計算に使いました（このページに英訳は表示していません）。</p>
@@ -166,7 +180,7 @@ footer{margin-top:2rem;color:var(--ink2);font-size:.82rem;border-top:1px solid v
   }
   F.forEach((f,i) => { const o = document.createElement('option'); o.value = i; o.textContent = f + ' 先生'; sel.appendChild(o); });
   sel.onchange = () => { state.f = sel.value === '' ? null : +sel.value; render(); };
-  $('reset').onclick = () => { state.f = null; state.c = null; sel.value = ''; render(); hideTip(); };
+  $('reset').onclick = () => { state.f = null; state.c = null; sel.value = ''; render(); hideTip(); fitView(); };
 
   const state = {f:null, c:null};
   const visible = i => (state.f === null || P[i].f.includes(state.f)) && (state.c === null || P[i].c === state.c);
@@ -216,11 +230,78 @@ footer{margin-top:2rem;color:var(--ink2);font-size:.82rem;border-top:1px solid v
     tip.style.left = left + 'px'; tip.style.top = top + 'px';
   }
   function hideTip(){ tip.hidden = true; tip.classList.remove('pinned'); pinned = false; if (cur >= 0) dots[cur].classList.remove('hl'); cur = -1; }
-  svg.addEventListener('pointermove', ev => { if (pinned || ev.pointerType === 'touch') return; const i = nearest(ev); i < 0 ? hideTip() : (i !== cur && showTip(i)); });
+  svg.addEventListener('pointermove', ev => { if (pinned || ev.pointerType === 'touch' || ptrs.size) return; const i = nearest(ev); i < 0 ? hideTip() : (i !== cur && showTip(i)); });
   svg.addEventListener('pointerleave', () => { if (!pinned) hideTip(); });
-  svg.addEventListener('click', ev => { const i = nearest(ev); if (i < 0){ hideTip(); return; } showTip(i); pinned = true; tip.classList.add('pinned'); });
+  svg.addEventListener('click', ev => { if (justMoved){ justMoved = false; return; } const i = nearest(ev); if (i < 0){ hideTip(); return; } showTip(i); pinned = true; tip.classList.add('pinned'); });
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape') hideTip(); });
   dark.addEventListener('change', render);
+  // 拡大・縮小と移動：viewBox を動かす。点の大きさと文字は画面上で同じ大きさに保つ
+  const vb = {x:0, y:0, w:W, h:H}, ZMAX = 8;
+  function applyView(){
+    vb.w = Math.min(W, Math.max(W/ZMAX, vb.w)); vb.h = vb.w*H/W;
+    vb.x = Math.min(W - vb.w, Math.max(0, vb.x)); vb.y = Math.min(H - vb.h, Math.max(0, vb.y));
+    svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    const k = vb.w/W;
+    dots.forEach(d => d && d.setAttribute('r', (5*k).toFixed(3)));
+    labs.forEach(t => { t.style.fontSize = (15*k) + 'px'; t.style.strokeWidth = (4*k) + 'px'; });
+    const zoomed = vb.w < W - 0.5;
+    svg.classList.toggle('zoomed', zoomed);
+    svg.style.touchAction = zoomed ? 'none' : 'pan-y';  // 拡大していないときは、図の上でもページを縦にスクロールできる
+    $('zoomOut').disabled = $('zoomFit').disabled = !zoomed;
+    $('zoomIn').disabled = vb.w <= W/ZMAX + 0.5;
+  }
+  function zoomAt(f, cx, cy){  // f > 1 で拡大。(cx, cy) は図の座標で、そこを動かさずに拡大する
+    const nw = Math.min(W, Math.max(W/ZMAX, vb.w/f)), r = nw/vb.w;
+    vb.x = cx - (cx - vb.x)*r; vb.y = cy - (cy - vb.y)*r; vb.w = nw; applyView(); hideTip();
+  }
+  function fitView(){ vb.x = 0; vb.y = 0; vb.w = W; applyView(); }
+  const toSvg = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
+  $('zoomIn').onclick = () => zoomAt(2, vb.x + vb.w/2, vb.y + vb.h/2);
+  $('zoomOut').onclick = () => zoomAt(0.5, vb.x + vb.w/2, vb.y + vb.h/2);
+  $('zoomFit').onclick = () => { fitView(); hideTip(); };
+  // Ctrl（⌘）＋ホイールで拡大・縮小（トラックパッドのピンチも ctrlKey 付きのホイールとして届く）。ホイールだけならページをスクロールする
+  svg.addEventListener('wheel', ev => {
+    if (!(ev.ctrlKey || ev.metaKey)) return;
+    ev.preventDefault();
+    const q = toSvg(ev.clientX, ev.clientY);
+    zoomAt(Math.exp(-ev.deltaY*0.0025), q.x, q.y);
+  }, {passive:false});
+  // ドラッグで移動、2本指で拡大・縮小
+  const ptrs = new Map(); let drag = null, pinch = null, justMoved = false;
+  const pinchInfo = () => { const [a, b] = [...ptrs.values()]; return {d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x)/2, cy: (a.y + b.y)/2}; };
+  svg.addEventListener('pointerdown', ev => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    ptrs.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+    justMoved = false;
+    if (ptrs.size === 1) drag = {x: ev.clientX, y: ev.clientY, vx: vb.x, vy: vb.y, moved: false};
+    if (ptrs.size === 2){ const p = pinchInfo(); pinch = {d: p.d, c: toSvg(p.cx, p.cy), x: vb.x, y: vb.y, w: vb.w}; drag = null; }
+  });
+  svg.addEventListener('pointermove', ev => {
+    if (!ptrs.has(ev.pointerId)) return;
+    ptrs.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+    if (pinch && ptrs.size === 2){
+      const p = pinchInfo(), nw = Math.min(W, Math.max(W/ZMAX, pinch.w*pinch.d/Math.max(p.d, 1))), r = nw/pinch.w;
+      vb.w = nw; vb.x = pinch.c.x - (pinch.c.x - pinch.x)*r; vb.y = pinch.c.y - (pinch.c.y - pinch.y)*r;
+      applyView(); hideTip(); justMoved = true; return;
+    }
+    if (drag && vb.w < W - 0.5){
+      const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;  // 小さな動きはクリックとして扱う
+      if (!drag.moved){ drag.moved = true; svg.setPointerCapture(ev.pointerId); svg.classList.add('dragging'); hideTip(); }
+      const k = svg.getScreenCTM().a;
+      vb.x = drag.vx - dx/k; vb.y = drag.vy - dy/k; applyView(); justMoved = true;
+    }
+  });
+  const endPtr = ev => {
+    ptrs.delete(ev.pointerId);
+    if (ptrs.size < 2) pinch = null;
+    if (ptrs.size === 0){ drag = null; svg.classList.remove('dragging'); }
+    else if (ptrs.size === 1){ const [p] = [...ptrs.values()]; drag = {x: p.x, y: p.y, vx: vb.x, vy: vb.y, moved: true}; }
+  };
+  svg.addEventListener('pointerup', endPtr); svg.addEventListener('pointercancel', endPtr);
+  svg.addEventListener('pointerleave', ev => { if (!svg.hasPointerCapture(ev.pointerId)) endPtr(ev); });
+  applyView();
+
   window.SDS_SHOW = i => showTip(i);  // 撮影用
   render();
 })();
