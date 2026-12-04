@@ -12,3 +12,8 @@ figs/*
 !figs/en_tenure_fig1_map.png
 !figs/en_tenure_fig2_faculty.png
 !figs/en_tenure_fig4_by_faculty.png
+!figs/en_tenure_fig5_clusters.png
+!figs/page_overview.png
+!figs/page_tooltip.png
+!figs/page_filter.png
+.yomiyasu/

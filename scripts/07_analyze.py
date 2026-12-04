@@ -1,11 +1,11 @@
 """埋め込みから地図と集計を作る。
 
 - UMAP で2次元へ（cosine）。修論題目と先生の重心は同じ写像で後から置く（transform）
-- KMeans で塊に分け、塊ごとに特徴語（英語の文章で c-TF-IDF）・主な先生・代表的な題名を出す
+- 合意クラスタリング（k-means を300回）で塊に分け、塊ごとに特徴語（英語の文章で c-TF-IDF）・主な先生・代表的な題名を出す
 - 先生ごとの重心（論文の埋め込みの平均）と、研究が近い先生の組
 - 修論題目ごとに、近い先生の順位と、指導教員が何位か
 - 言語の偏りの確認：題名だけの日本語論文が特定の塊に寄っていないか
-引数: K（塊の数）, 版（06_embed.py の orig/en/en_title）, 対象（all = 全部、tenure = SDS 着任中に出た論文だけ。05c_tenure.py の判定）
+引数: K（塊の数。記事は 9）, 版（06_embed.py の orig/en/en_title）, 対象（all = 全部、tenure = SDS 着任中に出た論文だけ。05c_tenure.py の判定）
 出力: data/clean/map_{版}[_tenure].json, notes/analysis_{版}[_tenure].md
 """
 import csv, json, re, sys
@@ -18,6 +18,7 @@ VAR = sys.argv[2] if len(sys.argv) > 2 else "en"   # 06_embed.py の版
 SUBSET = sys.argv[3] if len(sys.argv) > 3 else "all"
 TAG = VAR if SUBSET == "all" else f"{VAR}_{SUBSET}"
 SEED = 42
+RUNS = 300  # 合意クラスタリングで k-means を回す回数
 
 
 def ctfidf(groups, docs, top=8):
@@ -36,10 +37,22 @@ def ctfidf(groups, docs, top=8):
     return {c: [V[j] for j in S[i].argsort()[::-1][:top]] for i, c in enumerate(cls)}
 
 
+def consensus(E, k, seeds):
+    """合意クラスタリング。k-means（初期値1つ）を乱数を変えて何度も回し、2本の論文が同じ塊に入った割合を似ている度合いとして、
+    スペクトラルクラスタリングで k 個にまとめる。k-means 1回の結果は初期値で大きく変わる（乱数を変えた結果どうしの ARI が 0.5 前後）ため。"""
+    from sklearn.cluster import KMeans, SpectralClustering
+    A = np.zeros((len(E), len(E)))
+    for s in seeds:
+        l = KMeans(k, n_init=1, random_state=s).fit_predict(E)
+        A += l[:, None] == l[None, :]
+    A /= len(seeds)
+    return SpectralClustering(k, affinity="precomputed", random_state=0, assign_labels="cluster_qr").fit_predict(A)
+
+
 def main():
     import umap
     from sklearn.cluster import KMeans
-    from sklearn.metrics import silhouette_score
+    from sklearn.metrics import silhouette_score, adjusted_rand_score
     docs = [json.loads(l) for l in open(CLEAN / "corpus.jsonl", encoding="utf-8")]
     roster = {r["hri_id"]: r for r in csv.DictReader(open(CLEAN / "roster.csv", encoding="utf-8"))}
     theses = list(csv.DictReader(open(CLEAN / "master_theses.csv", encoding="utf-8")))
@@ -68,12 +81,14 @@ def main():
 
     # 塊
     sil = {k: silhouette_score(E, KMeans(k, n_init=10, random_state=SEED).fit_predict(E), metric="cosine") for k in range(6, 17, 2)}
-    lab = KMeans(K, n_init=20, random_state=SEED).fit_predict(E)
+    lab = consensus(E, K, range(0, RUNS))
+    stab = adjusted_rand_score(lab, consensus(E, K, range(RUNS, 2 * RUNS)))  # 別の乱数で作り直しても同じ分け方になるか
     groups = {c: list(np.where(lab == c)[0]) for c in range(K)}
     terms = ctfidf(groups, docs)
 
     lines = [f"# 分析メモ [{TAG}]（論文 {len(docs)} 本、要旨あり {sum(d['has_abstract'] for d in docs)}、修論 {len(theses)} 本、k={K}）", "",
-             "シルエット係数（cosine）: " + ", ".join(f"k={k}: {v:.3f}" for k, v in sil.items()), "", "## 塊", ""]
+             "シルエット係数（cosine、k-means 1回）: " + ", ".join(f"k={k}: {v:.3f}" for k, v in sil.items()), "",
+             f"合意クラスタリング（k-means {RUNS} 回）の安定性：別の {RUNS} 回で作り直した結果との ARI {stab:.2f}", "", "## 塊", ""]
     clusters = []
     for c in range(K):
         idx = groups[c]

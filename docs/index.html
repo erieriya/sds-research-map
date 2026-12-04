@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SDS の論文の分布</title>
+<meta name="description" content="一橋大学ソーシャル・データサイエンス学部・研究科の先生方が着任後に発表した論文を、内容の近さで2次元に並べた図">
+<style>
+:root{
+  --bg:#ffffff; --surface:#ffffff; --ink:#191919; --ink2:#666666; --hair:#e7e7e7; --muted:#c9c9c9;
+  --ring:#ffffff; --chip:#f4f4f4; --link:#1b64be; --shadow:0 4px 18px rgba(0,0,0,.12);
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#191919; --surface:#202020; --ink:#efefef; --ink2:#9c9c9c; --hair:#303030; --muted:#4a4a4a;
+    --ring:#191919; --chip:#2a2a2a; --link:#84b9f3; --shadow:0 4px 18px rgba(0,0,0,.5); color-scheme:dark; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"BIZ UDPGothic","Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;font-size:15px;line-height:1.6}
+.wrap{max-width:1120px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left));padding-block:24px 48px}
+h1{font-size:1.55rem;margin:0 0 .25rem;font-weight:700;letter-spacing:.01em}
+.lead{color:var(--ink2);margin:0 0 1rem;max-width:56em}
+.controls{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.25rem 0 .5rem}
+.controls label{color:var(--ink2);font-size:.9rem}
+select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--muted);border-radius:8px;padding:.35rem .6rem;min-width:12em}
+button.reset{font:inherit;font-size:.85rem;color:var(--ink2);background:none;border:1px solid var(--hair);border-radius:8px;padding:.3rem .7rem;cursor:pointer}
+button.reset:hover{color:var(--ink);border-color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:.35rem .5rem;margin:.25rem 0 .75rem;padding:0;list-style:none}
+.legend button{font:inherit;font-size:.85rem;color:var(--ink);background:var(--chip);border:1px solid transparent;border-radius:999px;
+  padding:.2rem .7rem .2rem .5rem;display:inline-flex;align-items:center;gap:.4rem;cursor:pointer}
+.legend button[aria-pressed="true"]{border-color:var(--ink)}
+.legend .sw{width:10px;height:10px;border-radius:50%;flex:none}
+.legend .n{color:var(--ink2);font-size:.8rem}
+.status{color:var(--ink2);font-size:.9rem;min-height:1.6em;margin:0 0 .25rem}
+.chart{position:relative;width:100%;border:1px solid var(--hair);border-radius:12px;background:var(--surface);overflow:hidden}
+svg{display:block;width:100%;height:auto;touch-action:manipulation}
+.pt{stroke:var(--ring);stroke-width:1;transition:opacity .15s}
+.pt.dim{opacity:.13}
+.pt.hl{stroke:var(--ink);stroke-width:2}
+.clab{font-size:15px;fill:var(--ink);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round;pointer-events:none;font-weight:600}
+.clab.dim{opacity:.25}
+.tip{position:absolute;z-index:5;max-width:min(360px,calc(100% - 16px));background:var(--surface);color:var(--ink);border:1px solid var(--hair);
+  border-radius:10px;box-shadow:var(--shadow);padding:.6rem .75rem;font-size:.85rem;line-height:1.5;pointer-events:none}
+.tip.pinned{pointer-events:auto}
+.tip .tt{font-weight:700;font-size:.92rem;margin-bottom:.25rem}
+.tip .row{color:var(--ink2)}
+.tip .row b{color:var(--ink);font-weight:500}
+.tip .cl{display:inline-flex;align-items:center;gap:.35rem}
+.tip .sw{width:9px;height:9px;border-radius:50%;display:inline-block}
+.tip a{color:var(--link);word-break:break-all}
+.hint{color:var(--ink2);font-size:.82rem;margin:.4rem 0 0}
+h2{font-size:1.1rem;margin:2rem 0 .5rem}
+.tablewrap{overflow-x:auto;border:1px solid var(--hair);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{text-align:left;padding:.45rem .7rem;border-bottom:1px solid var(--hair);vertical-align:top}
+th{color:var(--ink2);font-weight:500;white-space:nowrap}
+td.y{white-space:nowrap;color:var(--ink2)}
+td a{color:var(--link);word-break:break-all}
+tr:last-child td{border-bottom:none}
+.notes{color:var(--ink2);font-size:.88rem;max-width:60em}
+.notes li{margin:.3rem 0}
+.notes a{color:var(--link)}
+footer{margin-top:2rem;color:var(--ink2);font-size:.82rem;border-top:1px solid var(--hair);padding-top:1rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SDS の論文の分布</h1>
+  <p class="lead">一橋大学ソーシャル・データサイエンス学部・研究科（SDS）の先生方が、2023年以降、SDS に着任してから発表した論文 <span id="total"></span> 本を、内容が近いものほど近くに置いています。点にカーソルを合わせる（スマホでは点をタップする）と、論文の題名・年・先生・DOI が出ます。</p>
+
+  <div class="controls">
+    <label for="fac">先生で絞り込む</label>
+    <select id="fac"><option value="">すべての先生</option></select>
+    <button class="reset" id="reset" type="button">表示を戻す</button>
+  </div>
+  <ul class="legend" id="legend" aria-label="塊（クリックでその塊だけを強調）"></ul>
+  <p class="status" id="status" aria-live="polite"></p>
+
+  <div class="chart" id="chart">
+    <svg id="svg" viewBox="0 0 1000 720" role="img" aria-label="論文の散布図。点は論文、色は内容の塊"></svg>
+    <div class="tip" id="tip" hidden></div>
+  </div>
+  <p class="hint">点と点の距離は目安です。縦軸と横軸に意味はなく、近いか遠いかだけを見てください。点の数は分野の慣習で大きく変わるので、先生や分野を比べるものではありません。</p>
+
+  <h2 id="listTitle">論文の一覧</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>年</th><th>題名</th><th>先生</th><th>塊</th><th>DOI</th></tr></thead>
+    <tbody id="list"></tbody>
+  </table></div>
+
+  <h2>このページについて</h2>
+  <ul class="notes">
+    <li>論文は、一橋大学研究者情報の「研究活動」に登録された2023年以降の論文をもとに、OpenAlex で漏れを補い、各先生が SDS に着任してから発表したものに絞りました。書籍・報告書・講演は含みません。両方から漏れた論文も載っていません。</li>
+    <li>共著の論文は、著者欄に名前がある SDS の先生全員の論文として数えています。</li>
+    <li>位置は、英訳した「題名＋要旨」（要旨がなければ題名だけ）を BAAI/bge-m3 で埋め込み、UMAP で2次元にしたものです。色の塊は、k-means を300回くり返して結果をまとめる方法（合意クラスタリング）で9個に分けました。</li>
+    <li>要旨は出版社の著作権があるため載せていません。</li>
+    <li>論文が図に出ていない先生もいます。研究をしていないという意味ではありません。各先生の研究は、一橋大学研究者情報や大学の公式ページで確かめてください。</li>
+  </ul>
+  <footer>
+    <p>Built with PLaMo ── 日本語の題名・要旨の英訳は PLaMo 3 Translate（PLaMo Community License）の出力で、図の位置の計算に使いました（このページに英訳は表示していません）。</p>
+    <p>コード：<a href="https://github.com/erieriya/sds-research-map">github.com/erieriya/sds-research-map</a></p>
+  </footer>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function(){
+  const D = window.SDS_DATA;
+  const P = D.papers, F = D.faculty, C = D.clusters;
+  const cById = Object.fromEntries(C.map(c => [c.id, c]));
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const DARK = {"#257de0":"#338ced","#f47230":"#e76624","#00b894":"#00a888","#f2a600":"#d28e05","#ee7fac":"#e24d8b","#008a17":"#0aac23","#6a4ce2":"#9887ef","#ec4647":"#eb6263","#6b6b6b":"#9a9a9a"};
+  const col = c => dark.matches ? (DARK[c.color] || c.color) : c.color;
+  const $ = id => document.getElementById(id);
+  const svg = $('svg'), tip = $('tip'), chart = $('chart');
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = 1000, H = 720, PAD = 48;
+  $('total').textContent = P.length;
+
+  // 位置の換算
+  const xs = P.map(p => p.x), ys = P.map(p => p.yy);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const s = Math.min((W - 2*PAD)/(x1 - x0), (H - 2*PAD)/(y1 - y0));
+  const ox = (W - s*(x1 - x0))/2, oy = (H - s*(y1 - y0))/2;
+  const X = x => ox + (x - x0)*s, Y = y => H - (oy + (y - y0)*s);
+
+  // 点（塊の順に描き、同じ順で重ねる）
+  const dots = [];
+  const order = P.map((p,i) => i).sort((a,b) => cById[P[a].c].order - cById[P[b].c].order);
+  for (const i of order){
+    const p = P[i], el = document.createElementNS(NS,'circle');
+    el.setAttribute('cx', X(p.x).toFixed(1)); el.setAttribute('cy', Y(p.yy).toFixed(1)); el.setAttribute('r', 5);
+    el.setAttribute('class','pt'); el.dataset.i = i; svg.appendChild(el); dots[i] = el;
+  }
+  // 塊の名前（重なったら上下にずらす）
+  const labs = [];
+  for (const c of C){
+    const t = document.createElementNS(NS,'text');
+    t.setAttribute('x', X(c.label[0])); t.setAttribute('y', Y(c.label[1])); t.setAttribute('text-anchor','middle');
+    t.setAttribute('dominant-baseline','middle'); t.setAttribute('class','clab'); t.textContent = c.name; t.dataset.c = c.id;
+    svg.appendChild(t); labs.push(t);
+  }
+  requestAnimationFrame(() => {
+    const placed = [];
+    labs.slice().sort((a,b) => a.getAttribute('y') - b.getAttribute('y')).forEach(t => {
+      for (let k = 0; k < 30; k++){
+        const b = t.getBBox(), hit = placed.find(o => !(b.x+b.width < o.x || o.x+o.width < b.x || b.y+b.height < o.y-2 || o.y+o.height+2 < b.y));
+        if (!hit) break;
+        t.setAttribute('y', hit.y + hit.height + b.height/2 + 3);
+      }
+      const b = t.getBBox(); if (b.x < 4) t.setAttribute('x', +t.getAttribute('x') + (4 - b.x));
+      if (b.x + b.width > W - 4) t.setAttribute('x', +t.getAttribute('x') - (b.x + b.width - W + 4));
+      placed.push(t.getBBox());
+    });
+  });
+
+  // 凡例と絞り込み
+  const leg = $('legend'), sel = $('fac');
+  for (const c of C){
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button'; b.dataset.c = c.id; b.setAttribute('aria-pressed','false');
+    b.innerHTML = `<span class="sw"></span>${c.name}<span class="n">${c.n}本</span>`;
+    b.onclick = () => { state.c = state.c === c.id ? null : c.id; render(); };
+    li.appendChild(b); leg.appendChild(li);
+  }
+  F.forEach((f,i) => { const o = document.createElement('option'); o.value = i; o.textContent = f + ' 先生'; sel.appendChild(o); });
+  sel.onchange = () => { state.f = sel.value === '' ? null : +sel.value; render(); };
+  $('reset').onclick = () => { state.f = null; state.c = null; sel.value = ''; render(); hideTip(); };
+
+  const state = {f:null, c:null};
+  const visible = i => (state.f === null || P[i].f.includes(state.f)) && (state.c === null || P[i].c === state.c);
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+  const facNames = p => p.f.map(i => F[i] + ' 先生').join('、');
+  const doiLink = d => d ? `<a href="https://doi.org/${esc(d)}" target="_blank" rel="noopener">${esc(d)}</a>` : '—';
+
+  function render(){
+    P.forEach((p,i) => { const d = dots[i]; d.setAttribute('fill', col(cById[p.c])); d.classList.toggle('dim', !visible(i)); });
+    labs.forEach(t => t.classList.toggle('dim', state.c !== null && +t.dataset.c !== state.c));
+    leg.querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(state.c === +b.dataset.c)); b.querySelector('.sw').style.background = col(cById[b.dataset.c]); });
+    const rows = P.map((p,i) => [p,i]).filter(([p,i]) => visible(i)).sort((a,b) => b[0].y - a[0].y || a[0].t.localeCompare(b[0].t, 'ja'));
+    const parts = [];
+    if (state.f !== null) parts.push(F[state.f] + ' 先生');
+    if (state.c !== null) parts.push('「' + cById[state.c].name + '」');
+    $('status').textContent = parts.length ? parts.join('・') + ' の論文 ' + rows.length + ' 本を表示中' : '';
+    $('listTitle').textContent = parts.length ? '論文の一覧（' + parts.join('・') + '）' : '論文の一覧（すべて）';
+    $('list').innerHTML = rows.map(([p]) => `<tr><td class="y">${p.y}</td><td>${esc(p.t)}</td><td>${esc(facNames(p))}</td><td>${esc(cById[p.c].name)}</td><td>${doiLink(p.doi)}</td></tr>`).join('');
+  }
+
+  // 吹き出し：一番近い点（画面上で 16px 以内）を出す。クリック・タップで固定し、DOI を押せるようにする
+  let pinned = false, cur = -1;
+  function nearest(ev){
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const m = svg.getScreenCTM(); const q = pt.matrixTransform(m.inverse());
+    const scale = m.a; let best = -1, bd = (16/scale)**2;
+    P.forEach((p,i) => { if (!visible(i)) return; const dx = X(p.x) - q.x, dy = Y(p.yy) - q.y, dd = dx*dx + dy*dy; if (dd < bd){ bd = dd; best = i; } });
+    return best;
+  }
+  function showTip(i){
+    if (cur >= 0) dots[cur].classList.remove('hl');
+    cur = i; const p = P[i], c = cById[p.c], d = dots[i];
+    d.classList.add('hl'); d.parentNode.appendChild(d);
+    tip.innerHTML = `<div class="tt">${esc(p.t)}</div>
+      <div class="row">${p.y}年 ・ <b>${esc(facNames(p))}</b></div>
+      <div class="row"><span class="cl"><span class="sw" style="background:${col(c)}"></span>${esc(c.name)}</span>${p.a ? '' : ' ・ 要旨を取得できず題名だけで配置'}</div>
+      <div class="row">DOI: ${doiLink(p.doi)}</div>`;
+    tip.hidden = false;
+    const r = chart.getBoundingClientRect(), m = svg.getScreenCTM();
+    const px = m.a*X(p.x) + m.e - r.left, py = m.d*Y(p.yy) + m.f - r.top;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = px + 14, top = py + 14;
+    if (left + tw > r.width - 8) left = px - tw - 14;
+    if (left < 8) left = Math.max(8, Math.min(r.width - tw - 8, px - tw/2));
+    if (top + th > r.height - 8) top = py - th - 14;
+    if (top < 8) top = 8;
+    tip.style.left = left + 'px'; tip.style.top = top + 'px';
+  }
+  function hideTip(){ tip.hidden = true; tip.classList.remove('pinned'); pinned = false; if (cur >= 0) dots[cur].classList.remove('hl'); cur = -1; }
+  svg.addEventListener('pointermove', ev => { if (pinned || ev.pointerType === 'touch') return; const i = nearest(ev); i < 0 ? hideTip() : (i !== cur && showTip(i)); });
+  svg.addEventListener('pointerleave', () => { if (!pinned) hideTip(); });
+  svg.addEventListener('click', ev => { const i = nearest(ev); if (i < 0){ hideTip(); return; } showTip(i); pinned = true; tip.classList.add('pinned'); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') hideTip(); });
+  dark.addEventListener('change', render);
+  window.SDS_SHOW = i => showTip(i);  // 撮影用
+  render();
+})();
+</script>
+</body>
+</html>
